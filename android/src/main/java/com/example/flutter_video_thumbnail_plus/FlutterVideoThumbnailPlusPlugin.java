@@ -169,7 +169,7 @@ public class FlutterVideoThumbnailPlusPlugin implements FlutterPlugin, MethodCal
         }
 
         // check parent directory
-        File file = new File(fullPath);
+        File file = new File(fullpath);
         File parent = file.getParentFile();
 
         // explicitly create the directories if they don't exist

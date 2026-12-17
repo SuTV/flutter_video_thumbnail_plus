@@ -55,8 +55,24 @@ public class FlutterVideoThumbnailPlusPlugin implements FlutterPlugin, MethodCal
 
     @Override
     public void onMethodCall(@NonNull MethodCall call, @NonNull final Result result) {
+        final String method = call.method;
+        if (!"file".equals(method) && !"data".equals(method)) {
+            result.notImplemented();
+            return;
+        }
+
         @SuppressWarnings("unchecked")
         final Map<String, Object> args = call.arguments();
+        if (args == null) {
+            result.error("invalid_args", "Missing method arguments", null);
+            return;
+        }
+
+        final ExecutorService currentExecutor = executor;
+        if (currentExecutor == null || currentExecutor.isShutdown()) {
+            result.error("detached", "Plugin is not attached", null);
+            return;
+        }
 
         final String video = (String) args.get("video");
         @SuppressWarnings("unchecked")
@@ -66,9 +82,8 @@ public class FlutterVideoThumbnailPlusPlugin implements FlutterPlugin, MethodCal
         final int maxw = (int) args.get("maxw");
         final int timeMs = (int) args.get("timeMs");
         final int quality = (int) args.get("quality");
-        final String method = call.method;
 
-        executor.execute(new Runnable() {
+        currentExecutor.execute(new Runnable() {
             @Override
             public void run() {
                 Object thumbnail = null;
@@ -77,13 +92,13 @@ public class FlutterVideoThumbnailPlusPlugin implements FlutterPlugin, MethodCal
 
                 try {
                     if (method.equals("file")) {
+                        handled = true;
                         final String path = (String) args.get("path");
                         thumbnail = buildThumbnailFile(video, headers, path, format, maxh, maxw, timeMs, quality);
-                        handled = true;
 
                     } else if (method.equals("data")) {
-                        thumbnail = buildThumbnailData(video, headers, format, maxh, maxw, timeMs, quality);
                         handled = true;
+                        thumbnail = buildThumbnailData(video, headers, format, maxh, maxw, timeMs, quality);
                     }
                 } catch (Exception e) {
                     exc = e;
@@ -191,14 +206,17 @@ public class FlutterVideoThumbnailPlusPlugin implements FlutterPlugin, MethodCal
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (!handled) {
-                    result.notImplemented();
+                if (e != null) {
+                    e.printStackTrace();
+                    final String message = (e.getMessage() != null && !e.getMessage().isEmpty())
+                            ? e.getMessage()
+                            : e.getClass().getSimpleName();
+                    result.error("exception", message, null);
                     return;
                 }
 
-                if (e != null) {
-                    e.printStackTrace();
-                    result.error("exception", e.getMessage(), null);
+                if (!handled) {
+                    result.notImplemented();
                     return;
                 }
 
